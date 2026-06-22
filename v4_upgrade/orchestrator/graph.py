@@ -6,6 +6,7 @@ from typing import Dict, Any, Optional, List
 
 from state import AgentState
 from settings import get_config
+from orchestrator.dispatcher import get_expected_call_count
 
 
 def build_graph():
@@ -42,39 +43,52 @@ def build_graph():
 def run_agent(state: AgentState) -> AgentState:
     """Run the full pipeline on a state.
 
-    This is the main entry point. It implements the graph flow manually
-    to avoid requiring langgraph as a hard dependency.
+    The pipeline makes these LLM calls:
+    - Plan: decides which experts to use (no image)
+    - Experts: N parallel vision calls (with image)
+    - Fuse: merges expert outputs (no image)
+    - Verify: checks for contradictions (no image)
+    - Report: generates final Markdown (no image)
+
+    Total: 4 text calls + N vision calls
+    With qwen-vl-max at ~8s each, 1 expert = ~40s, 2 experts = ~32s (parallel)
     """
+    import time
     cfg = get_config()
 
     nodes = build_graph()
     max_loops = cfg.verification.max_loops
 
-    # Initialize counters
     state["correction_count"] = 0
     state["expert_outputs"] = {}
     state["tool_results"] = {}
     state["fused_facts"] = []
     state["verification_report"] = None
 
-    # Step 1: Plan
+    # Step 1: Plan (1 LLM call, no image)
+    t0 = time.time()
     state = nodes["plan"](state)
+    print(f"[Pipeline] Plan done in {time.time()-t0:.1f}s, experts: {[t['expert'] for t in state.get('task_plan', [])]}")
 
-    # Step 2: Dispatch → Fuse → Verify (with correction loop)
+    # Step 2: Dispatch → Fuse → Verify
     while True:
-        # Dispatch experts
+        t0 = time.time()
         state = nodes["dispatch"](state)
+        dt = time.time() - t0
+        print(f"[Pipeline] Experts done in {dt:.1f}s")
 
         if not state.get("expert_outputs"):
             state["error"] = "No expert outputs generated"
-            state["final_report"] = "# Error\n\nNo expert outputs were generated. Please check your VLM API configuration."
+            state["final_report"] = "# Error\n\nNo expert outputs were generated."
             return state
 
-        # Fuse expert results
+        t0 = time.time()
         state = nodes["fuse"](state)
+        print(f"[Pipeline] Fuse done in {time.time()-t0:.1f}s")
 
-        # Verify fused facts
+        t0 = time.time()
         state = nodes["verify"](state)
+        print(f"[Pipeline] Verify done in {time.time()-t0:.1f}s")
 
         report = state.get("verification_report", {})
         if isinstance(report, str):
@@ -84,17 +98,12 @@ def run_agent(state: AgentState) -> AgentState:
                 report = {"pass": True, "issues": []}
 
         if report.get("pass", True):
-            # No issues — proceed to report
             break
 
         issues = report.get("issues", [])
-        if not issues:
+        if not issues or state["correction_count"] >= max_loops:
             break
 
-        if state["correction_count"] >= max_loops:
-            break
-
-        # Re-dispatch: add correction instructions
         for issue in issues:
             target_expert = issue.get("target_expert", "")
             correction_prompt = issue.get("correction_instruction", "")
@@ -105,8 +114,11 @@ def run_agent(state: AgentState) -> AgentState:
                 })
 
         state["correction_count"] += 1
+        print(f"[Pipeline] Correction round {state['correction_count']}")
 
-    # Step 3: Generate report
+    # Step 3: Report
+    t0 = time.time()
     state = nodes["report"](state)
+    print(f"[Pipeline] Report done in {time.time()-t0:.1f}s")
 
     return state

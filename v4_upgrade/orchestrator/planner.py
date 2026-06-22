@@ -48,7 +48,13 @@ Example: If user asks "这个房间里有几个人？他们的表情如何？", 
 [{{"expert": "v_scene", "prompt": "描述场景，识别房间内所有人物"}},
  {{"expert": "v_attribute", "prompt": "分析每个人的面部表情和情绪状态"}}]"""
 
-    client = OpenAI(api_key=cfg.llm.api_key, base_url=cfg.llm.base_url)
+    import httpx
+
+    client = OpenAI(
+        api_key=cfg.llm.api_key,
+        base_url=cfg.llm.base_url,
+        http_client=httpx.Client(trust_env=False),
+    )
     response = client.chat.completions.create(
         model=cfg.llm.model,
         messages=[{"role": "user", "content": prompt}],

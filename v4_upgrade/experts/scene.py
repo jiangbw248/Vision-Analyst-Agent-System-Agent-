@@ -22,9 +22,14 @@ class SceneExpert(BaseVisionExpert):
         tools: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
         from openai import OpenAI
+        import httpx
 
         cfg = get_config()
-        client = OpenAI(api_key=cfg.llm.api_key, base_url=cfg.llm.base_url)
+        client = OpenAI(
+            api_key=cfg.llm.api_key,
+            base_url=cfg.llm.base_url,
+            http_client=httpx.Client(trust_env=False),
+        )
 
         system_prompt = (
             "You are a visual scene analyst. Examine the image and return a structured JSON analysis. "

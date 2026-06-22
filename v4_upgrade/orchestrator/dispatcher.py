@@ -52,3 +52,10 @@ def dispatch_experts(state: AgentState) -> AgentState:
 
     state["expert_outputs"] = outputs
     return state
+
+
+def get_expected_call_count(state: AgentState) -> int:
+    """Return how many LLM calls the pipeline will make."""
+    task_count = len(state.get("task_plan", []))
+    # plan(1) + experts(task_count) + fuse(1) + verify(1) + report(1)
+    return 1 + task_count + 1 + 1 + 1

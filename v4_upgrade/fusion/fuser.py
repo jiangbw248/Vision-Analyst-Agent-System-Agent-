@@ -45,7 +45,14 @@ Rules:
 - Prefer attribute expert for color/material/emotion facts
 - Prefer chart expert for data/chart facts"""
 
-    client = OpenAI(api_key=cfg.llm.api_key, base_url=cfg.llm.base_url)
+    from openai import OpenAI
+    import httpx
+
+    client = OpenAI(
+        api_key=cfg.llm.api_key,
+        base_url=cfg.llm.base_url,
+        http_client=httpx.Client(trust_env=False),
+    )
     response = client.chat.completions.create(
         model=cfg.llm.model,
         messages=[{"role": "user", "content": prompt}],
