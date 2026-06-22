@@ -100,8 +100,8 @@ def load_config(config_path: str | Path = "config.yaml") -> AppConfig:
 _config: AppConfig | None = None
 
 
-def get_config() -> AppConfig:
+def get_config(config_path: str | Path = "config.yaml") -> AppConfig:
     global _config
     if _config is None:
-        _config = load_config()
+        _config = load_config(config_path)
     return _config
