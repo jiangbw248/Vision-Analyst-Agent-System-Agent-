@@ -1,0 +1,35 @@
+# Vision Agent Configuration
+# Copy this file to config.local.yaml and fill in your API keys
+
+llm:
+  api_key: "${OPENAI_API_KEY}"
+  base_url: "https://api.openai.com/v1"
+  model: "gpt-4o"
+  # For Alibaba Qwen (dashscope):
+  # base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  # model: "qwen-vl-max"
+  temperature: 0.3
+  max_tokens: 2048
+
+# Verification settings
+verification:
+  max_loops: 2
+  enable_web_search: false  # set true if you have search API
+
+# Memory settings
+memory:
+  persist_dir: "./chroma_data"
+  short_term_ttl_hours: 24
+  long_term_enabled: true
+  embedding_model: "text-embedding-3-small"  # OpenAI embedding model
+
+# BLIP VQA (local, no API needed)
+blip:
+  enabled: true
+  model_dir: "../v1_blip_vqa/hf_tmp_blip_vqa"
+  max_new_tokens: 40
+
+# Server
+server:
+  host: "127.0.0.1"
+  port: 8010

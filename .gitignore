@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Model files (large binary files)
+*.bin
+*.safetensors
+*.h5
+*.ot
+*.msgpack
+*.ckpt
+*.pth
+*.pt
+
+# HuggingFace cache
+hf_cache/
+
+# ChromaDB data
+chroma_data/
+
+# Outputs / traces / session data
+runs/
+outputs/
+sessions/
+traces/
+
+# Environment & config
+.env
+config.local.yaml
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+*.log
