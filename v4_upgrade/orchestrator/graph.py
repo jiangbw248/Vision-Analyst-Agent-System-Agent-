@@ -51,9 +51,9 @@ def run_agent(state: AgentState) -> AgentState:
     - Report: generates final Markdown (no image)
 
     Total: 4 text calls + N vision calls
-    With qwen-vl-max at ~8s each, 1 expert = ~40s, 2 experts = ~32s (parallel)
+    With typical API at ~8s each, 1 expert = ~40s, 2 experts = ~32s (parallel)
     """
-    import time
+    import time, sys
     cfg = get_config()
 
     nodes = build_graph()
@@ -65,17 +65,22 @@ def run_agent(state: AgentState) -> AgentState:
     state["fused_facts"] = []
     state["verification_report"] = None
 
+    total_calls = 1 + len(state.get("task_plan", [])) + 1 + 1 + 1
+    print(f"\n Pipeline: {total_calls} LLM calls ({len(state.get('task_plan', []))} vision, {total_calls - len(state.get('task_plan', []))} text)")
+    sys.stdout.flush()
+
     # Step 1: Plan (1 LLM call, no image)
     t0 = time.time()
     state = nodes["plan"](state)
-    print(f"[Pipeline] Plan done in {time.time()-t0:.1f}s, experts: {[t['expert'] for t in state.get('task_plan', [])]}")
+    print(f"[1] Plan - {time.time()-t0:.1f}s")
+    sys.stdout.flush()
 
     # Step 2: Dispatch → Fuse → Verify
     while True:
         t0 = time.time()
         state = nodes["dispatch"](state)
-        dt = time.time() - t0
-        print(f"[Pipeline] Experts done in {dt:.1f}s")
+        print(f"[2] Experts - {time.time()-t0:.1f}s")
+        sys.stdout.flush()
 
         if not state.get("expert_outputs"):
             state["error"] = "No expert outputs generated"
@@ -84,41 +89,35 @@ def run_agent(state: AgentState) -> AgentState:
 
         t0 = time.time()
         state = nodes["fuse"](state)
-        print(f"[Pipeline] Fuse done in {time.time()-t0:.1f}s")
+        print(f"[3] Fuse - {time.time()-t0:.1f}s")
+        sys.stdout.flush()
 
         t0 = time.time()
         state = nodes["verify"](state)
-        print(f"[Pipeline] Verify done in {time.time()-t0:.1f}s")
+        print(f"[4] Verify - {time.time()-t0:.1f}s")
+        sys.stdout.flush()
 
         report = state.get("verification_report", {})
         if isinstance(report, str):
-            try:
-                report = json.loads(report)
-            except json.JSONDecodeError:
-                report = {"pass": True, "issues": []}
+            try: report = json.loads(report)
+            except json.JSONDecodeError: report = {"pass": True, "issues": []}
 
-        if report.get("pass", True):
-            break
-
+        if report.get("pass", True): break
         issues = report.get("issues", [])
-        if not issues or state["correction_count"] >= max_loops:
-            break
+        if not issues or state["correction_count"] >= max_loops: break
 
         for issue in issues:
-            target_expert = issue.get("target_expert", "")
-            correction_prompt = issue.get("correction_instruction", "")
-            if target_expert and correction_prompt:
-                state["task_plan"].append({
-                    "expert": target_expert,
-                    "prompt": correction_prompt,
-                })
-
+            t_expert = issue.get("target_expert", "")
+            c_prompt = issue.get("correction_instruction", "")
+            if t_expert and c_prompt:
+                state["task_plan"].append({"expert": t_expert, "prompt": c_prompt})
         state["correction_count"] += 1
-        print(f"[Pipeline] Correction round {state['correction_count']}")
 
     # Step 3: Report
     t0 = time.time()
     state = nodes["report"](state)
-    print(f"[Pipeline] Report done in {time.time()-t0:.1f}s")
+    print(f"[5] Report - {time.time()-t0:.1f}s")
+    print(f" Done: total {time.time()-t0+1:.0f}s\n")
+    sys.stdout.flush()
 
     return state
